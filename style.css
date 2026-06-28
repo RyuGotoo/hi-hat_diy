@@ -1,0 +1,157 @@
+:root {
+  color-scheme: dark;
+  --bg: #171717;
+  --surface: #242424;
+  --surface-strong: #303030;
+  --line: rgba(255, 255, 255, 0.12);
+  --shadow: rgba(0, 0, 0, 0.35);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: #f5f5f5;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body {
+  min-height: 100dvh;
+  overscroll-behavior: none;
+}
+
+button {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.instrument {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(220px, 42dvh);
+  gap: clamp(8px, 2dvh, 18px);
+  width: 100vw;
+  height: 100dvh;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+  touch-action: none;
+}
+
+.cymbal-zone,
+.pedal-zone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--surface-strong), var(--surface));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 36px var(--shadow);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.cymbal-zone {
+  border-radius: 8px;
+}
+
+.pedal-zone {
+  border-radius: 8px;
+}
+
+.hit-pad,
+.pedal-pad {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.hit-pad:focus-visible,
+.pedal-pad:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.74);
+  outline-offset: -6px;
+}
+
+.cymbal-image,
+.pedal-image {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: transform, filter;
+}
+
+.cymbal-image {
+  width: min(94vw, 620px);
+  max-height: 88%;
+  object-fit: contain;
+  filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.32));
+  transform: translateY(var(--cymbal-shift, 0)) scaleY(var(--cymbal-scale-y, 1));
+  transition: transform 80ms ease-out, filter 80ms ease-out;
+}
+
+.pedal-image {
+  height: min(96%, 430px);
+  width: auto;
+  max-width: 84vw;
+  object-fit: contain;
+  filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.38));
+  transform: translateY(var(--pedal-shift, 0)) scale(var(--pedal-scale, 1));
+  transition: transform 70ms ease-out, filter 70ms ease-out;
+}
+
+.instrument.is-closed {
+  --cymbal-shift: 8px;
+  --cymbal-scale-y: 0.96;
+  --pedal-shift: 10px;
+  --pedal-scale: 0.985;
+}
+
+.instrument.is-closed .cymbal-image,
+.instrument.is-closed .pedal-image {
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.3));
+}
+
+@media (orientation: landscape) {
+  .instrument {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 36vw);
+  }
+
+  .pedal-image {
+    height: min(92%, 380px);
+  }
+}
+
+@media (max-height: 640px) and (orientation: portrait) {
+  .instrument {
+    grid-template-rows: minmax(0, 1fr) minmax(190px, 38dvh);
+  }
+
+  .pedal-image {
+    height: min(94%, 360px);
+  }
+}
