@@ -33,4 +33,4 @@ python3 -m http.server 8000
 
 ## 仕様
 
-詳細仕様は [docx/spec.md](docx/spec.md) を参照してください。
+詳細仕様は [docs/spec.md](docs/spec.md) を参照してください。
