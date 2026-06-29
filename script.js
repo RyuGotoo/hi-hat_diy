@@ -2,6 +2,7 @@ const AUDIO_PATHS = {
   open: ["assets/audio/open.wav", "assets/audio/open.mp3"],
   closed: ["assets/audio/closed.wav", "assets/audio/closed.mp3"],
 };
+const KEYBOARD_RELEASE_SETTLE_MS = 20;
 
 const instrument = document.querySelector(".instrument");
 const hitPad = document.querySelector(".hit-pad");
@@ -17,6 +18,7 @@ let buffers = {
 let pedalPointerId = null;
 let isPedalDown = false;
 let openStopVersion = 0;
+let cymbalHitVersion = 0;
 const activeOpenSources = new Set();
 const activePedalKeys = new Set();
 
@@ -32,6 +34,7 @@ document.addEventListener("keyup", handleKeyUp);
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
+    cymbalHitVersion += 1;
     releasePedalPointer();
     activePedalKeys.clear();
     syncPedalState();
@@ -99,7 +102,7 @@ async function ensureAudioReady() {
 
 function handleCymbalPointerDown(event) {
   event.preventDefault();
-  playSound(isPedalInputActive() ? "closed" : "open");
+  playCymbalHit();
 }
 
 function handlePedalPointerDown(event) {
@@ -115,6 +118,7 @@ function handlePedalPointerDown(event) {
   syncPedalState();
 
   if (!wasPedalDown) {
+    cymbalHitVersion += 1;
     stopOpenSounds();
     playSound("closed");
   }
@@ -139,6 +143,7 @@ function handleKeyDown(event) {
   syncPedalState();
 
   if (!wasPedalDown) {
+    cymbalHitVersion += 1;
     stopOpenSounds();
     playSound("closed");
   }
@@ -172,6 +177,29 @@ function releasePedalPointer() {
 
 function isPedalInputActive() {
   return pedalPointerId !== null || activePedalKeys.size > 0;
+}
+
+function playCymbalHit() {
+  cymbalHitVersion += 1;
+  const hitVersion = cymbalHitVersion;
+
+  if (pedalPointerId !== null) {
+    playSound("closed");
+    return;
+  }
+
+  if (activePedalKeys.size === 0) {
+    playSound("open");
+    return;
+  }
+
+  window.setTimeout(() => {
+    if (hitVersion !== cymbalHitVersion) {
+      return;
+    }
+
+    playSound(isPedalInputActive() ? "closed" : "open");
+  }, KEYBOARD_RELEASE_SETTLE_MS);
 }
 
 function shouldIgnoreKeyboardEvent(event) {
