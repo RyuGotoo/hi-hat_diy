@@ -101,7 +101,6 @@ button {
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
-  will-change: transform, filter;
 }
 
 .cymbal-image {
@@ -109,8 +108,6 @@ button {
   max-height: 88%;
   object-fit: contain;
   filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.32));
-  transform: translateY(var(--cymbal-shift, 0)) scaleY(var(--cymbal-scale-y, 1));
-  transition: transform 80ms ease-out, filter 80ms ease-out;
 }
 
 .pedal-image {
@@ -119,20 +116,6 @@ button {
   max-width: 84vw;
   object-fit: contain;
   filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.38));
-  transform: translateY(var(--pedal-shift, 0)) scale(var(--pedal-scale, 1));
-  transition: transform 70ms ease-out, filter 70ms ease-out;
-}
-
-.instrument.is-closed {
-  --cymbal-shift: 8px;
-  --cymbal-scale-y: 0.96;
-  --pedal-shift: 10px;
-  --pedal-scale: 0.985;
-}
-
-.instrument.is-closed .cymbal-image,
-.instrument.is-closed .pedal-image {
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.3));
 }
 
 @media (orientation: landscape) {
