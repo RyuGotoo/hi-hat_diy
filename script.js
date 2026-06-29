@@ -23,9 +23,11 @@ let buffers = {
   closed: null,
 };
 let pedalPointerId = null;
+let isPedalPointerDown = false;
 let isPedalDown = false;
 let openStopVersion = 0;
 const activeOpenSources = new Set();
+const activePedalKeys = new Set();
 
 preloadImages();
 audioLoadPromise = loadAudio();
@@ -35,10 +37,14 @@ pedalPad.addEventListener("pointerdown", handlePedalPointerDown);
 pedalPad.addEventListener("pointerup", handlePedalPointerEnd);
 pedalPad.addEventListener("pointercancel", handlePedalPointerEnd);
 pedalPad.addEventListener("lostpointercapture", handlePedalPointerEnd);
+document.addEventListener("keydown", handleKeyDown);
+document.addEventListener("keyup", handleKeyUp);
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
-    releasePedal();
+    releasePedalPointer();
+    activePedalKeys.clear();
+    updatePedalState();
     stopOpenSounds();
   }
 });
@@ -105,6 +111,7 @@ function handlePedalPointerDown(event) {
   }
 
   pedalPointerId = event.pointerId;
+  isPedalPointerDown = true;
   pedalPad.setPointerCapture(event.pointerId);
   pressPedal();
   stopOpenSounds();
@@ -116,7 +123,31 @@ function handlePedalPointerEnd(event) {
     return;
   }
 
-  releasePedal();
+  releasePedalPointer();
+  updatePedalState();
+}
+
+function handleKeyDown(event) {
+  if (shouldIgnoreKeyboardEvent(event) || activePedalKeys.has(event.code)) {
+    return;
+  }
+
+  activePedalKeys.add(event.code);
+  const wasPedalDown = isPedalDown;
+  pressPedal();
+
+  if (!wasPedalDown) {
+    stopOpenSounds();
+    playSound("closed");
+  }
+}
+
+function handleKeyUp(event) {
+  if (!activePedalKeys.delete(event.code)) {
+    return;
+  }
+
+  updatePedalState();
 }
 
 function pressPedal() {
@@ -130,12 +161,31 @@ function pressPedal() {
   pedalImage.src = IMAGE_PATHS.pedalDown;
 }
 
-function releasePedal() {
+function releasePedalPointer() {
   if (pedalPointerId !== null && pedalPad.hasPointerCapture(pedalPointerId)) {
     pedalPad.releasePointerCapture(pedalPointerId);
   }
 
   pedalPointerId = null;
+  isPedalPointerDown = false;
+}
+
+function updatePedalState() {
+  const shouldBePedalDown = isPedalPointerDown || activePedalKeys.size > 0;
+
+  if (shouldBePedalDown) {
+    pressPedal();
+    return;
+  }
+
+  releasePedal();
+}
+
+function releasePedal() {
+  if (!isPedalDown) {
+    return;
+  }
+
   isPedalDown = false;
   instrument.classList.remove("is-closed");
   cymbalImage.src = IMAGE_PATHS.cymbalOpen;
@@ -149,6 +199,10 @@ function playForCurrentPedalState() {
   }
 
   playSound("open");
+}
+
+function shouldIgnoreKeyboardEvent(event) {
+  return event.metaKey || event.ctrlKey || event.altKey;
 }
 
 function playSound(kind) {
