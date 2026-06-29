@@ -89,6 +89,16 @@ button {
   touch-action: none;
 }
 
+.instrument.is-closed .cymbal-image-open,
+.instrument.is-closed .pedal-image-up {
+  opacity: 0;
+}
+
+.instrument.is-closed .cymbal-image-closed,
+.instrument.is-closed .pedal-image-down {
+  opacity: 1;
+}
+
 .hit-pad:focus-visible,
 .pedal-pad:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.74);
@@ -98,16 +108,23 @@ button {
 .cymbal-image,
 .pedal-image {
   display: block;
+  position: absolute;
+  inset: 0;
+  margin: auto;
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
+}
+
+.cymbal-image-closed,
+.pedal-image-down {
+  opacity: 0;
 }
 
 .cymbal-image {
   width: min(94vw, 620px);
   max-height: 88%;
   object-fit: contain;
-  filter: drop-shadow(0 16px 18px rgba(0, 0, 0, 0.32));
 }
 
 .pedal-image {
@@ -115,7 +132,6 @@ button {
   width: auto;
   max-width: 84vw;
   object-fit: contain;
-  filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.38));
 }
 
 @media (orientation: landscape) {

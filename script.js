@@ -1,35 +1,25 @@
 const AUDIO_PATHS = {
-  open: "assets/audio/open.mp3",
-  closed: "assets/audio/closed.mp3",
-};
-
-const IMAGE_PATHS = {
-  cymbalOpen: "assets/images/hihat-cymbal-open.png",
-  cymbalClosed: "assets/images/hihat-cymbal-closed.png",
-  pedalUp: "assets/images/pedal-up.png",
-  pedalDown: "assets/images/pedal-down.png",
+  open: ["assets/audio/open.wav", "assets/audio/open.mp3"],
+  closed: ["assets/audio/closed.wav", "assets/audio/closed.mp3"],
 };
 
 const instrument = document.querySelector(".instrument");
 const hitPad = document.querySelector(".hit-pad");
 const pedalPad = document.querySelector(".pedal-pad");
-const cymbalImage = document.querySelector(".cymbal-image");
-const pedalImage = document.querySelector(".pedal-image");
 
 let audioContext = null;
 let audioLoadPromise = null;
+let audioReady = false;
 let buffers = {
   open: null,
   closed: null,
 };
 let pedalPointerId = null;
-let isPedalPointerDown = false;
 let isPedalDown = false;
 let openStopVersion = 0;
 const activeOpenSources = new Set();
 const activePedalKeys = new Set();
 
-preloadImages();
 audioLoadPromise = loadAudio();
 
 hitPad.addEventListener("pointerdown", handleCymbalPointerDown);
@@ -44,41 +34,50 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     releasePedalPointer();
     activePedalKeys.clear();
-    updatePedalState();
+    syncPedalState();
     stopOpenSounds();
   }
 });
 
-function preloadImages() {
-  Object.values(IMAGE_PATHS).forEach((src) => {
-    const image = new Image();
-    image.src = src;
-  });
-}
-
 async function loadAudio() {
   const context = getAudioContext();
   const entries = await Promise.all(
-    Object.entries(AUDIO_PATHS).map(async ([key, path]) => {
+    Object.entries(AUDIO_PATHS).map(async ([key, paths]) => [key, await loadFirstAvailableAudio(context, paths)]),
+  );
+
+  buffers = Object.fromEntries(entries);
+  audioReady = true;
+  return buffers;
+}
+
+async function loadFirstAvailableAudio(context, paths) {
+  let lastError = null;
+
+  for (const path of paths) {
+    try {
       const response = await fetch(path);
       if (!response.ok) {
         throw new Error(`Audio load failed: ${path}`);
       }
 
       const arrayBuffer = await response.arrayBuffer();
-      const audioBuffer = await context.decodeAudioData(arrayBuffer);
-      return [key, audioBuffer];
-    }),
-  );
+      return await context.decodeAudioData(arrayBuffer);
+    } catch (error) {
+      lastError = error;
+    }
+  }
 
-  buffers = Object.fromEntries(entries);
-  return buffers;
+  throw lastError;
 }
 
 function getAudioContext() {
   if (!audioContext) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    audioContext = new AudioContextClass();
+    try {
+      audioContext = new AudioContextClass({ latencyHint: "interactive" });
+    } catch {
+      audioContext = new AudioContextClass();
+    }
   }
 
   return audioContext;
@@ -100,7 +99,7 @@ async function ensureAudioReady() {
 
 function handleCymbalPointerDown(event) {
   event.preventDefault();
-  playForCurrentPedalState();
+  playSound(isPedalInputActive() ? "closed" : "open");
 }
 
 function handlePedalPointerDown(event) {
@@ -110,12 +109,15 @@ function handlePedalPointerDown(event) {
     return;
   }
 
+  const wasPedalDown = isPedalInputActive();
   pedalPointerId = event.pointerId;
-  isPedalPointerDown = true;
   pedalPad.setPointerCapture(event.pointerId);
-  pressPedal();
-  stopOpenSounds();
-  playSound("closed");
+  syncPedalState();
+
+  if (!wasPedalDown) {
+    stopOpenSounds();
+    playSound("closed");
+  }
 }
 
 function handlePedalPointerEnd(event) {
@@ -124,7 +126,7 @@ function handlePedalPointerEnd(event) {
   }
 
   releasePedalPointer();
-  updatePedalState();
+  syncPedalState();
 }
 
 function handleKeyDown(event) {
@@ -132,9 +134,9 @@ function handleKeyDown(event) {
     return;
   }
 
+  const wasPedalDown = isPedalInputActive();
   activePedalKeys.add(event.code);
-  const wasPedalDown = isPedalDown;
-  pressPedal();
+  syncPedalState();
 
   if (!wasPedalDown) {
     stopOpenSounds();
@@ -147,18 +149,17 @@ function handleKeyUp(event) {
     return;
   }
 
-  updatePedalState();
+  syncPedalState();
 }
 
-function pressPedal() {
-  if (isPedalDown) {
+function syncPedalState() {
+  const shouldBePedalDown = isPedalInputActive();
+  if (shouldBePedalDown === isPedalDown) {
     return;
   }
 
-  isPedalDown = true;
-  instrument.classList.add("is-closed");
-  cymbalImage.src = IMAGE_PATHS.cymbalClosed;
-  pedalImage.src = IMAGE_PATHS.pedalDown;
+  isPedalDown = shouldBePedalDown;
+  instrument.classList.toggle("is-closed", shouldBePedalDown);
 }
 
 function releasePedalPointer() {
@@ -167,38 +168,10 @@ function releasePedalPointer() {
   }
 
   pedalPointerId = null;
-  isPedalPointerDown = false;
 }
 
-function updatePedalState() {
-  const shouldBePedalDown = isPedalPointerDown || activePedalKeys.size > 0;
-
-  if (shouldBePedalDown) {
-    pressPedal();
-    return;
-  }
-
-  releasePedal();
-}
-
-function releasePedal() {
-  if (!isPedalDown) {
-    return;
-  }
-
-  isPedalDown = false;
-  instrument.classList.remove("is-closed");
-  cymbalImage.src = IMAGE_PATHS.cymbalOpen;
-  pedalImage.src = IMAGE_PATHS.pedalUp;
-}
-
-function playForCurrentPedalState() {
-  if (isPedalDown) {
-    playSound("closed");
-    return;
-  }
-
-  playSound("open");
+function isPedalInputActive() {
+  return pedalPointerId !== null || activePedalKeys.size > 0;
 }
 
 function shouldIgnoreKeyboardEvent(event) {
@@ -208,33 +181,38 @@ function shouldIgnoreKeyboardEvent(event) {
 function playSound(kind) {
   const requestedOpenStopVersion = openStopVersion;
 
+  if (audioReady && audioContext && audioContext.state === "running") {
+    startSound(kind, requestedOpenStopVersion);
+    return;
+  }
+
   ensureAudioReady()
-    .then(() => {
-      const buffer = buffers[kind];
-      if (!buffer || !audioContext) {
-        return;
-      }
+    .then(() => startSound(kind, requestedOpenStopVersion))
+    .catch((error) => console.error(error));
+}
 
-      if (kind === "open" && requestedOpenStopVersion !== openStopVersion) {
-        return;
-      }
+function startSound(kind, requestedOpenStopVersion) {
+  const buffer = buffers[kind];
+  if (!buffer || !audioContext) {
+    return;
+  }
 
-      const source = audioContext.createBufferSource();
-      source.buffer = buffer;
-      source.connect(audioContext.destination);
+  if (kind === "open" && requestedOpenStopVersion !== openStopVersion) {
+    return;
+  }
 
-      if (kind === "open") {
-        activeOpenSources.add(source);
-        source.addEventListener("ended", () => {
-          activeOpenSources.delete(source);
-        }, { once: true });
-      }
+  const source = audioContext.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audioContext.destination);
 
-      source.start();
-    })
-    .catch((error) => {
-      console.error(error);
-    });
+  if (kind === "open") {
+    activeOpenSources.add(source);
+    source.addEventListener("ended", () => {
+      activeOpenSources.delete(source);
+    }, { once: true });
+  }
+
+  source.start(0);
 }
 
 function stopOpenSounds() {
