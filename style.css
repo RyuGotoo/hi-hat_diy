@@ -41,8 +41,8 @@ button {
 
 .instrument {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(220px, 42dvh);
-  gap: clamp(8px, 2dvh, 18px);
+  grid-template-rows: minmax(0, 4fr) minmax(120px, 1fr);
+  gap: clamp(6px, 1.5dvh, 14px);
   width: 100vw;
   height: 100dvh;
   padding:
@@ -111,7 +111,7 @@ button {
 }
 
 .pedal-image {
-  height: min(96%, 430px);
+  height: min(92%, 240px);
   width: auto;
   max-width: 84vw;
   object-fit: contain;
@@ -131,10 +131,10 @@ button {
 
 @media (max-height: 640px) and (orientation: portrait) {
   .instrument {
-    grid-template-rows: minmax(0, 1fr) minmax(190px, 38dvh);
+    grid-template-rows: minmax(0, 4fr) minmax(100px, 1fr);
   }
 
   .pedal-image {
-    height: min(94%, 360px);
+    height: min(90%, 210px);
   }
 }
