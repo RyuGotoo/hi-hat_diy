@@ -2,7 +2,7 @@ const AUDIO_PATHS = {
   open: ["assets/audio/open.wav", "assets/audio/open.mp3"],
   closed: ["assets/audio/closed.wav", "assets/audio/closed.mp3"],
 };
-const KEYBOARD_RELEASE_SETTLE_MS = 20;
+const KEYBOARD_RELEASE_SETTLE_MS = 32;
 
 const instrument = document.querySelector(".instrument");
 const hitPad = document.querySelector(".hit-pad");
