@@ -3,6 +3,7 @@ const AUDIO_PATHS = {
   closed: ["assets/audio/closed.wav", "assets/audio/closed.mp3"],
 };
 const KEYBOARD_RELEASE_SETTLE_MS = 64;
+const DIAGNOSTIC_LIMIT = 80;
 
 const instrument = document.querySelector(".instrument");
 const hitPad = document.querySelector(".hit-pad");
@@ -21,26 +22,47 @@ let openStopVersion = 0;
 let cymbalHitVersion = 0;
 const activeOpenSources = new Set();
 const activePedalKeys = new Set();
+const activeMousePedalButtons = new Set();
+const diagnostics = [];
 
-audioLoadPromise = loadAudio();
+window.__HI_HAT_DIAGNOSTICS__ = diagnostics;
+
+audioLoadPromise = startAudioLoad();
+audioLoadPromise.catch(() => {});
 
 hitPad.addEventListener("pointerdown", handleCymbalPointerDown);
 pedalPad.addEventListener("pointerdown", handlePedalPointerDown);
 pedalPad.addEventListener("pointerup", handlePedalPointerEnd);
 pedalPad.addEventListener("pointercancel", handlePedalPointerEnd);
 pedalPad.addEventListener("lostpointercapture", handlePedalPointerEnd);
+document.addEventListener("pointerdown", handleMousePointerDown, { capture: true });
+document.addEventListener("pointerup", handleGlobalPointerEnd, { capture: true });
+document.addEventListener("pointercancel", handleGlobalPointerEnd, { capture: true });
+document.addEventListener("lostpointercapture", handleGlobalPointerEnd, { capture: true });
+document.addEventListener("contextmenu", handleContextMenu);
+document.addEventListener("wheel", handleWheel, { passive: false });
+document.addEventListener("auxclick", handleAuxClick, { capture: true });
 document.addEventListener("keydown", handleKeyDown);
 document.addEventListener("keyup", handleKeyUp);
+window.addEventListener("blur", resetAllInputs);
+window.addEventListener("pagehide", resetAllInputs);
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
-    cymbalHitVersion += 1;
-    releasePedalPointer();
-    activePedalKeys.clear();
-    syncPedalState();
-    stopOpenSounds();
+    resetAllInputs();
   }
 });
+
+function startAudioLoad() {
+  audioReady = false;
+  logDiagnostic("audio-load-start");
+  return loadAudio().catch((error) => {
+    audioLoadPromise = null;
+    audioReady = false;
+    logDiagnostic("audio-load-error", { message: error.message });
+    throw error;
+  });
+}
 
 async function loadAudio() {
   const context = getAudioContext();
@@ -50,6 +72,7 @@ async function loadAudio() {
 
   buffers = Object.fromEntries(entries);
   audioReady = true;
+  logDiagnostic("audio-load-ready");
   return buffers;
 }
 
@@ -89,23 +112,32 @@ function getAudioContext() {
 async function ensureAudioReady() {
   const context = getAudioContext();
 
-  if (context.state === "suspended") {
+  if (context.state !== "running") {
     await context.resume();
+    logDiagnostic("audio-context-resume", { state: context.state });
   }
 
   if (!audioLoadPromise) {
-    audioLoadPromise = loadAudio();
+    audioLoadPromise = startAudioLoad();
   }
 
   return audioLoadPromise;
 }
 
 function handleCymbalPointerDown(event) {
+  if (isMouseEvent(event)) {
+    return;
+  }
+
   event.preventDefault();
   playCymbalHit();
 }
 
 function handlePedalPointerDown(event) {
+  if (isMouseEvent(event)) {
+    return;
+  }
+
   event.preventDefault();
 
   if (pedalPointerId !== null) {
@@ -116,6 +148,7 @@ function handlePedalPointerDown(event) {
   pedalPointerId = event.pointerId;
   pedalPad.setPointerCapture(event.pointerId);
   syncPedalState();
+  logDiagnostic("touch-pedal-down", getPointerDiagnostic(event));
 
   if (!wasPedalDown) {
     cymbalHitVersion += 1;
@@ -131,6 +164,65 @@ function handlePedalPointerEnd(event) {
 
   releasePedalPointer();
   syncPedalState();
+  logDiagnostic("touch-pedal-up", getPointerDiagnostic(event));
+}
+
+function handleMousePointerDown(event) {
+  if (!isMouseEvent(event)) {
+    return;
+  }
+
+  blockMousePerformanceInput(event);
+
+  if (!isMousePedalButton(event.button)) {
+    return;
+  }
+
+  const wasPedalDown = isPedalInputActive();
+  activeMousePedalButtons.add(event.button);
+  syncPedalState();
+  logDiagnostic("mouse-pedal-down", getPointerDiagnostic(event));
+
+  if (!wasPedalDown) {
+    cymbalHitVersion += 1;
+    stopOpenSounds();
+    playSound("closed");
+  }
+}
+
+function handleGlobalPointerEnd(event) {
+  if (isMouseEvent(event)) {
+    blockMousePerformanceInput(event);
+    handleMousePointerEnd(event);
+    return;
+  }
+
+  handlePedalPointerEnd(event);
+}
+
+function handleMousePointerEnd(event) {
+  if (!isMousePedalButton(event.button)) {
+    return;
+  }
+
+  if (!activeMousePedalButtons.delete(event.button)) {
+    return;
+  }
+
+  syncPedalState();
+  logDiagnostic("mouse-pedal-up", getPointerDiagnostic(event));
+}
+
+function handleContextMenu(event) {
+  event.preventDefault();
+}
+
+function handleWheel(event) {
+  event.preventDefault();
+}
+
+function handleAuxClick(event) {
+  blockMousePerformanceInput(event);
 }
 
 function handleKeyDown(event) {
@@ -141,6 +233,7 @@ function handleKeyDown(event) {
   const wasPedalDown = isPedalInputActive();
   activePedalKeys.add(event.code);
   syncPedalState();
+  logDiagnostic("key-pedal-down", { code: event.code });
 
   if (!wasPedalDown) {
     cymbalHitVersion += 1;
@@ -155,6 +248,7 @@ function handleKeyUp(event) {
   }
 
   syncPedalState();
+  logDiagnostic("key-pedal-up", { code: event.code });
 }
 
 function syncPedalState() {
@@ -176,14 +270,14 @@ function releasePedalPointer() {
 }
 
 function isPedalInputActive() {
-  return pedalPointerId !== null || activePedalKeys.size > 0;
+  return pedalPointerId !== null || activePedalKeys.size > 0 || activeMousePedalButtons.size > 0;
 }
 
 function playCymbalHit() {
   cymbalHitVersion += 1;
   const hitVersion = cymbalHitVersion;
 
-  if (pedalPointerId !== null) {
+  if (pedalPointerId !== null || activeMousePedalButtons.size > 0) {
     playSound("closed");
     return;
   }
@@ -206,6 +300,55 @@ function shouldIgnoreKeyboardEvent(event) {
   return event.metaKey || event.ctrlKey || event.altKey;
 }
 
+function isMouseEvent(event) {
+  return event.pointerType === "mouse" || event.type === "wheel";
+}
+
+function isMousePedalButton(button) {
+  return button === 0 || button === 2;
+}
+
+function blockMousePerformanceInput(event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function resetAllInputs() {
+  logDiagnostic("reset-inputs");
+  cymbalHitVersion += 1;
+  releasePedalPointer();
+  activePedalKeys.clear();
+  activeMousePedalButtons.clear();
+  syncPedalState();
+  stopOpenSounds();
+}
+
+function getPointerDiagnostic(event) {
+  return {
+    pointerId: event.pointerId,
+    pointerType: event.pointerType,
+    button: event.button,
+    buttons: event.buttons,
+  };
+}
+
+function logDiagnostic(type, details = {}) {
+  diagnostics.push({
+    type,
+    time: Math.round(performance.now()),
+    pedalPointerId,
+    activeKeys: activePedalKeys.size,
+    activeMouseButtons: Array.from(activeMousePedalButtons),
+    isPedalDown,
+    audioState: audioContext ? audioContext.state : "none",
+    ...details,
+  });
+
+  if (diagnostics.length > DIAGNOSTIC_LIMIT) {
+    diagnostics.splice(0, diagnostics.length - DIAGNOSTIC_LIMIT);
+  }
+}
+
 function playSound(kind) {
   const requestedOpenStopVersion = openStopVersion;
 
@@ -216,16 +359,21 @@ function playSound(kind) {
 
   ensureAudioReady()
     .then(() => startSound(kind, requestedOpenStopVersion))
-    .catch((error) => console.error(error));
+    .catch((error) => {
+      logDiagnostic("sound-error", { kind, message: error.message });
+      console.error(error);
+    });
 }
 
 function startSound(kind, requestedOpenStopVersion) {
   const buffer = buffers[kind];
   if (!buffer || !audioContext) {
+    logDiagnostic("sound-skip-not-ready", { kind });
     return;
   }
 
   if (kind === "open" && requestedOpenStopVersion !== openStopVersion) {
+    logDiagnostic("sound-skip-stale-open");
     return;
   }
 
@@ -241,6 +389,7 @@ function startSound(kind, requestedOpenStopVersion) {
   }
 
   source.start(0);
+  logDiagnostic("sound-start", { kind, audioState: audioContext.state });
 }
 
 function stopOpenSounds() {
