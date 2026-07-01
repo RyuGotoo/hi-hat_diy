@@ -134,6 +134,17 @@ button {
   object-fit: contain;
 }
 
+.app-version {
+  position: fixed;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: max(6px, env(safe-area-inset-bottom));
+  z-index: 2;
+  color: rgba(255, 255, 255, 0.38);
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
+}
+
 @media (orientation: landscape) {
   .instrument {
     grid-template-rows: minmax(0, 1fr);
